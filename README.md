@@ -2,9 +2,9 @@
 
 Softer transitions for [bb](https://getbb.app), without making it slower.
 
-- **Soft hover.** Sidebar rows, settings rows and buttons fade into their hover colour (100–120 ms) instead of snapping to it.
+- **Soft hover.** Sidebar rows, settings rows and buttons fade into their hover colour (100–120 ms) instead of snapping to it. Selecting, opening or checking something still shows at once.
 - **Gentle menus.** Menus, popovers, selects and tooltips grow from the button that opened them, with less zoom and a shorter slide, on an ease-out curve (180 ms).
-- **Fade in pages.** A thread or page fades in when you open it (150 ms). Streaming replies and scrolling never animate.
+- **Fade in pages.** A thread, or a page such as Settings, fades in from 40% when you open it (150 ms). Moving between Settings sections, streaming replies and scrolling never animate.
 
 Clicks never wait for an animation. Everything is off when your system asks for reduced motion.
 
