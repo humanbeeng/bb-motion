@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
   definePluginApp,
@@ -36,26 +36,46 @@ function MotionStyle() {
   return null;
 }
 
+type Pending = { value: boolean; settled: boolean };
+
 function MotionSwitches() {
+  const { values } = useSettings();
   const settings = useMotionSettings();
   const rpc = useRpc<typeof rpcContract>();
-  // The saved value comes back through useSettings a round trip later; the
-  // switch shows the click at once and drops this once the two agree.
-  const [pending, setPending] = useState<Partial<MotionSettings>>({});
-  useEffect(() => {
-    if (!settings) return;
+  // The saved value comes back through useSettings a round trip after the
+  // save, so the switch shows the click at once from here. An entry goes once
+  // the saved values match it, or once the latest save for its key has
+  // finished and the values have moved since, so a change made elsewhere
+  // (the CLI, the plugin page) always wins.
+  const [pending, setPending] = useState<Partial<Record<MotionKey, Pending>>>({});
+  const latestCall = useRef<Partial<Record<MotionKey, number>>>({});
+  const settingsRef = useRef(settings);
+  settingsRef.current = settings;
+  const drop = (keep: (key: MotionKey, entry: Pending) => boolean) =>
     setPending((current) => {
-      const left = Object.entries(current).filter(([key, value]) => settings[key as MotionKey] !== value);
+      const left = Object.entries(current).filter(([key, entry]) => keep(key as MotionKey, entry!));
       return left.length === Object.keys(current).length ? current : Object.fromEntries(left);
     });
-  }, [settings?.hover, settings?.menus, settings?.pages]);
+  useEffect(() => {
+    if (settings) drop((key, entry) => !entry.settled && settings[key] !== entry.value);
+  }, [values]);
   if (!settings) return null;
   const save = (key: MotionKey, value: boolean) => {
-    setPending((current) => ({ ...current, [key]: value }));
-    rpc.call("set", { key, value }).catch((error: unknown) => {
-      setPending(({ [key]: _, ...rest }) => rest);
-      experimental_showErrorToast({ error, fallbackMessage: "Couldn't save Motion" });
-    });
+    const call = (latestCall.current[key] ?? 0) + 1;
+    latestCall.current[key] = call;
+    setPending((current) => ({ ...current, [key]: { value, settled: false } }));
+    rpc.call("set", { key, value }).then(
+      () => {
+        if (latestCall.current[key] !== call) return;
+        if (settingsRef.current?.[key] === value) drop((k) => k !== key);
+        else setPending((current) => ({ ...current, [key]: { value, settled: true } }));
+      },
+      (error: unknown) => {
+        if (latestCall.current[key] !== call) return;
+        drop((k) => k !== key);
+        experimental_showErrorToast({ error, fallbackMessage: "Couldn't save Motion" });
+      },
+    );
   };
   return (
     <SettingsList>
@@ -66,7 +86,7 @@ function MotionSwitches() {
           description={SETTINGS[key].description}
           control={
             <Switch
-              checked={pending[key] ?? settings[key]}
+              checked={pending[key]?.value ?? settings[key]}
               aria-label={SETTINGS[key].label}
               onCheckedChange={(value) => save(key, value)}
             />
