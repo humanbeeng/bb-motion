@@ -9,6 +9,7 @@ const GLIDE_MS = 70;
 // above it appears); cheap enough at two reads a second.
 const RECHECK_MS = 500;
 const MEASURED_INPUT_TYPES = new Set(["text", "search", "url", "tel"]);
+const TRANSPARENT = "rgba(0, 0, 0, 0)";
 // The mirror must lay text out exactly like the field does.
 const MIRRORED_STYLES = [
   "boxSizing", "width", "height", "overflowX", "overflowY",
@@ -34,22 +35,23 @@ function supported(el: Element | null): el is Field {
 }
 
 function editablePoint(field: Field): Point | null {
+  // ProseMirror's gap cursor hides the native caret and draws its own.
+  if (field.classList.contains("ProseMirror-hideselection")) return null;
   const selection = getSelection();
   if (!selection?.rangeCount || !selection.isCollapsed || !field.contains(selection.anchorNode)) return null;
+  const anchor = selection.anchorNode;
+  // Inside a non-editable island the browser shows no caret, so neither do we.
+  const holder = anchor instanceof HTMLElement ? anchor : anchor?.parentElement;
+  if (!holder?.isContentEditable) return null;
   const range = selection.getRangeAt(0);
   const rects = range.getClientRects();
-  // At a soft wrap a collapsed range has two boxes; the caret sits on the later line.
   let rect: DOMRect | undefined = rects[rects.length - 1];
   if (!rect || rect.height === 0) {
-    // An empty line has no text box; its <br> (or the empty block) marks the line.
+    // An empty line has no text box; the <br> that holds it open marks the line.
     const { startContainer, startOffset } = range;
-    const node =
-      startContainer instanceof Element
-        ? (startContainer.childNodes[startOffset] ?? startContainer.childNodes[startOffset - 1] ?? startContainer)
-        : null;
-    rect = node instanceof Element ? node.getBoundingClientRect() : undefined;
+    const node = startContainer.childNodes[startOffset];
+    rect = node?.nodeName === "BR" ? (node as Element).getBoundingClientRect() : undefined;
     if (!rect || rect.height === 0) return null;
-    return { x: rect.left, y: rect.top, height: rect.height };
   }
   return { x: rect.left, y: rect.top, height: rect.height };
 }
@@ -59,41 +61,53 @@ function measuredPoint(field: HTMLTextAreaElement | HTMLInputElement, mirror: HT
   if (selectionStart === null || selectionStart !== selectionEnd) return null;
   const style = getComputedStyle(field);
   for (const name of MIRRORED_STYLES) mirror.style[name] = style[name];
-  if (field instanceof HTMLInputElement) {
+  const input = field instanceof HTMLInputElement;
+  if (input) {
     mirror.style.whiteSpace = "pre";
     mirror.style.overflowWrap = "normal";
   }
   mirror.textContent = value.slice(0, selectionStart);
+  // One character, so the marker's box is a single line; "." keeps an empty
+  // or trailing line measurable.
   const marker = document.createElement("span");
-  // A non-empty marker so an empty or trailing line still has a box.
-  marker.textContent = value.slice(selectionStart) || ".";
-  mirror.append(marker);
+  marker.textContent = value[selectionStart] ?? ".";
+  mirror.append(marker, value.slice(selectionStart + 1));
   const box = field.getBoundingClientRect();
   const height = Number.parseFloat(style.lineHeight) || marker.offsetHeight;
-  return {
-    x: box.left + marker.offsetLeft - field.scrollLeft,
-    y: box.top + marker.offsetTop - field.scrollTop + (marker.offsetHeight - height) / 2,
-    height,
-  };
+  // Offsets start inside the mirror's border, so the field's border is added back.
+  const x = box.left + field.clientLeft + marker.offsetLeft - field.scrollLeft;
+  // An input centres its single line vertically; a div mirror would not.
+  const y = input
+    ? box.top + (box.height - height) / 2
+    : box.top + field.clientTop + marker.offsetTop - field.scrollTop + (marker.offsetHeight - height) / 2;
+  return { x, y, height };
 }
 
 export function startSmoothCaret(): () => void {
+  // Owned here, not in the plugin's stylesheet, so the native caret is hidden
+  // exactly as long as this caret exists.
+  const rule = document.createElement("style");
+  rule.dataset.bbPlugin = "motion";
+  rule.textContent = "[data-bb-motion-caret] { caret-color: transparent !important; }";
   const caret = document.createElement("div");
   caret.dataset.bbPlugin = "motion";
   caret.setAttribute("aria-hidden", "true");
+  // Native caret width, so turning this on changes only the motion.
   Object.assign(caret.style, {
-    position: "fixed", left: "0", top: "0", width: "2px", borderRadius: "1px",
+    position: "fixed", left: "0", top: "0", width: "1px",
     pointerEvents: "none", zIndex: "2147483647", display: "none", willChange: "transform",
   });
   const mirror = document.createElement("div");
   mirror.setAttribute("aria-hidden", "true");
   Object.assign(mirror.style, { position: "fixed", left: "-9999px", top: "0", visibility: "hidden", pointerEvents: "none" });
+  document.head.append(rule);
   document.body.append(caret, mirror);
   // Solid while the caret moves, then blinks like the native one.
   const blink = caret.animate(
     [{ opacity: 1 }, { opacity: 1, offset: 0.5 }, { opacity: 0, offset: 0.5 }, { opacity: 0 }],
     { duration: 1060, delay: 530, iterations: Infinity },
   );
+  blink.pause();
 
   let field: Field | null = null;
   let color = "";
@@ -110,6 +124,7 @@ export function startSmoothCaret(): () => void {
   function hide() {
     if (field) delete field.dataset.bbMotionCaret;
     caret.style.display = "none";
+    blink.pause();
     shown = false;
     last = "";
   }
@@ -118,6 +133,7 @@ export function startSmoothCaret(): () => void {
     frame = 0;
     const jumpNow = jump;
     jump = false;
+    if (field && !field.isConnected) return focus(document.activeElement);
     try {
       const point =
         field && !composing && document.hasFocus() && document.activeElement === field
@@ -133,7 +149,7 @@ export function startSmoothCaret(): () => void {
       );
       if (!hit || !field.contains(hit)) return hide();
       field.dataset.bbMotionCaret = "";
-      const at = `${point.x - 1}px, ${point.y}px`;
+      const at = `${point.x}px, ${point.y}px`;
       // Rechecks that find the caret where it was must not restart the blink.
       if (`${at} ${point.height}` === last) return;
       last = `${at} ${point.height}`;
@@ -152,6 +168,7 @@ export function startSmoothCaret(): () => void {
       caret.style.display = "block";
       shown = true;
       blink.currentTime = 0;
+      blink.play();
     } catch {
       hide();
     }
@@ -168,9 +185,15 @@ export function startSmoothCaret(): () => void {
     if (field) resize.unobserve(field);
     field = supported(next) ? next : null;
     if (!field) return;
-    // Read before the field's own caret is made transparent.
+    // Read before the field is marked, while its own caret colour still shows.
     const style = getComputedStyle(field);
-    color = style.caretColor === "auto" || style.caretColor === "transparent" ? style.color : style.caretColor;
+    // A field that hides its own caret keeps it hidden; right-to-left text
+    // isn't measured.
+    if (style.caretColor === TRANSPARENT || style.direction === "rtl") {
+      field = null;
+      return;
+    }
+    color = style.caretColor === "auto" ? style.color : style.caretColor;
     resize.observe(field);
     schedule(true);
   }
@@ -217,7 +240,9 @@ export function startSmoothCaret(): () => void {
     removeEventListener("resize", onJump);
     removeEventListener("blur", onJump);
     removeEventListener("focus", onJump);
+    blink.cancel();
     caret.remove();
     mirror.remove();
+    rule.remove();
   };
 }

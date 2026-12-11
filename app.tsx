@@ -41,15 +41,14 @@ type Pending = { value: boolean; settled: boolean };
 
 const REDUCED_MOTION = "(prefers-reduced-motion: reduce)";
 
+function subscribeReducedMotion(onChange: () => void) {
+  const query = matchMedia(REDUCED_MOTION);
+  query.addEventListener("change", onChange);
+  return () => query.removeEventListener("change", onChange);
+}
+
 function usePrefersReducedMotion() {
-  return useSyncExternalStore(
-    (onChange) => {
-      const query = matchMedia(REDUCED_MOTION);
-      query.addEventListener("change", onChange);
-      return () => query.removeEventListener("change", onChange);
-    },
-    () => matchMedia(REDUCED_MOTION).matches,
-  );
+  return useSyncExternalStore(subscribeReducedMotion, () => matchMedia(REDUCED_MOTION).matches);
 }
 
 function SmoothCaret() {

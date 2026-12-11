@@ -91,17 +91,13 @@ const PAGES = `
 [data-page-scroll-viewport] { animation: bb-motion-page-in 150ms ${EASE_OUT}; }
 `;
 
-// caret.ts marks the focused field while its drawn caret stands in for this one.
-const TYPING = `
-[data-bb-motion-caret] { caret-color: transparent !important; }
-`;
-
+// Smooth typing has no rule here: caret.ts owns the rule that hides the
+// native caret, so the drawn caret and that rule always come and go together.
 export function motionCss(settings: MotionSettings): string {
   const parts = [
     settings.hover && HOVER,
     settings.menus && MENUS,
     settings.pages && PAGES,
-    settings.typing && TYPING,
   ].filter(Boolean);
   if (parts.length === 0) return "";
   return `@media (prefers-reduced-motion: no-preference) {\n${parts.join("")}}\n`;
