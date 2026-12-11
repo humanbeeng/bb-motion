@@ -103,6 +103,7 @@ export function startSmoothCaret(): () => void {
   let frame = 0;
   let stopped = false;
   let last = "";
+  let lineY = Number.NaN;
   const resize = new ResizeObserver(() => schedule(true));
 
   function hide() {
@@ -121,9 +122,15 @@ export function startSmoothCaret(): () => void {
         field && !composing && document.hasFocus() && document.activeElement === field
           ? isMeasured(field) ? measuredPoint(field, mirror) : editablePoint(field)
           : null;
+      if (!point || !field) return hide();
       // The native caret would be hidden under whatever covers this point too.
-      const hit = point && document.elementFromPoint(point.x + 1, point.y + point.height / 2);
-      if (!point || !field || !hit || !field.contains(hit)) return hide();
+      // Clamped because a caret at the end of a full line sits on the field's edge.
+      const box = field.getBoundingClientRect();
+      const hit = document.elementFromPoint(
+        Math.min(Math.max(point.x, box.left + 1), box.right - 1),
+        point.y + point.height / 2,
+      );
+      if (!hit || !field.contains(hit)) return hide();
       field.dataset.bbMotionCaret = "";
       const at = `${point.x - 1}px, ${point.y}px`;
       // Rechecks that find the caret where it was must not restart the blink.
@@ -132,7 +139,11 @@ export function startSmoothCaret(): () => void {
       caret.style.background = color;
       caret.style.height = `${point.height}px`;
       // Scrolling and resizing move the text itself, so the caret follows at once.
-      caret.style.transition = shown && !jumpNow ? `transform ${GLIDE_MS}ms ease-out` : "none";
+      // A new line (a wrap, Enter, an arrow up) jumps too: gliding there would
+      // streak diagonally across the text.
+      const glide = shown && !jumpNow && point.y === lineY;
+      lineY = point.y;
+      caret.style.transition = glide ? `transform ${GLIDE_MS}ms ease-out` : "none";
       caret.style.transform = `translate(${at})`;
       caret.style.display = "block";
       shown = true;
