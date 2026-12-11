@@ -104,6 +104,7 @@ export function startSmoothCaret(): () => void {
   let stopped = false;
   let last = "";
   let lineY = Number.NaN;
+  let glideEnd = 0;
   const resize = new ResizeObserver(() => schedule(true));
 
   function hide() {
@@ -140,9 +141,12 @@ export function startSmoothCaret(): () => void {
       caret.style.height = `${point.height}px`;
       // Scrolling and resizing move the text itself, so the caret follows at once.
       // A new line (a wrap, Enter, an arrow up) jumps too: gliding there would
-      // streak diagonally across the text.
-      const glide = shown && !jumpNow && point.y === lineY;
+      // streak diagonally across the text. A move during a glide (fast typing)
+      // jumps as well, so the caret never falls behind the text.
+      const now = performance.now();
+      const glide = shown && !jumpNow && point.y === lineY && now >= glideEnd;
       lineY = point.y;
+      if (glide) glideEnd = now + GLIDE_MS;
       caret.style.transition = glide ? `transform ${GLIDE_MS}ms ease-out` : "none";
       caret.style.transform = `translate(${at})`;
       caret.style.display = "block";
