@@ -1,8 +1,29 @@
-export type MotionSettings = {
-  hover: boolean;
-  menus: boolean;
-  pages: boolean;
-};
+// One definition for the plugin page bb draws, the CLI, and the switches on
+// Settings → Appearance, so they can never disagree.
+export const SETTINGS = {
+  hover: {
+    type: "boolean",
+    label: "Soft hover",
+    description: "Rows and buttons fade into their hover colour instead of snapping to it.",
+    default: true,
+  },
+  menus: {
+    type: "boolean",
+    label: "Gentle menus",
+    description: "Menus, popovers and tooltips open from their button with less zoom and travel.",
+    default: true,
+  },
+  pages: {
+    type: "boolean",
+    label: "Fade in pages",
+    description: "A thread or page fades in when you open it.",
+    default: true,
+  },
+} as const;
+
+export type MotionKey = keyof typeof SETTINGS;
+export const MOTION_KEYS = Object.keys(SETTINGS) as [MotionKey, ...MotionKey[]];
+export type MotionSettings = Record<MotionKey, boolean>;
 
 // Fast at the start so nothing reads as slower, soft at the end.
 const EASE_OUT = "cubic-bezier(0.16, 1, 0.3, 1)";
