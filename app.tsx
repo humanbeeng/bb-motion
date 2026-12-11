@@ -53,7 +53,9 @@ function usePrefersReducedMotion() {
 }
 
 function SmoothCaret() {
-  const on = useMotionSettings()?.typing === true && !usePrefersReducedMotion();
+  const typing = useMotionSettings()?.typing === true;
+  const reduced = usePrefersReducedMotion();
+  const on = typing && !reduced;
   useEffect(() => (on ? startSmoothCaret() : undefined), [on]);
   return null;
 }
