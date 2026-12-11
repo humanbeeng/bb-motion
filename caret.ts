@@ -198,19 +198,23 @@ export function startSmoothCaret(): () => void {
       );
       if (!hit || !field.contains(hit)) return hide();
       field.dataset.bbMotionCaret = "";
-      const at = `${point.x}px, ${point.y}px`;
+      // Whole pixels, as the native caret is painted: a fractional position
+      // blurs a 1px line across two pixels.
+      const top = Math.round(point.y);
+      const height = Math.ceil(point.y + point.height) - top;
+      const at = `${Math.floor(point.x)}px, ${top}px`;
       // Rechecks that find the caret where it was must not restart the blink.
-      if (`${at} ${point.height}` === last) return;
-      last = `${at} ${point.height}`;
+      if (`${at} ${height}` === last) return;
+      last = `${at} ${height}`;
       caret.style.background = color;
-      caret.style.height = `${point.height}px`;
+      caret.style.height = `${height}px`;
       // Scrolling and resizing move the text itself, so the caret follows at once.
       // A new line (a wrap, Enter, an arrow up) jumps too: gliding there would
       // streak diagonally across the text. A move during a glide (fast typing)
       // jumps as well, so the caret never falls behind the text.
       const now = performance.now();
-      const glide = shown && !jumpNow && point.y === lineY && now >= glideEnd;
-      lineY = point.y;
+      const glide = shown && !jumpNow && top === lineY && now >= glideEnd;
+      lineY = top;
       if (glide) glideEnd = now + GLIDE_MS;
       caret.style.transition = glide ? `transform ${GLIDE_MS}ms ease-out` : "none";
       caret.style.transform = `translate(${at})`;
