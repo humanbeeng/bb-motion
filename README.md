@@ -30,7 +30,7 @@ A change reaches every open bb window without a reload.
 
 ## How it works
 
-The plugin adds one `<style>` to each bb window. It only changes colour, opacity and transform timings, and it targets the hooks bb itself relies on (data attributes, Radix's popper wrapper, bb's own row classes). If a bb update renames one, that element keeps bb's own motion.
+The plugin adds one `<style>` to each bb window, plus a one-line rule of its own while Smooth typing is on. It only changes colour, opacity and transform timings, and it targets the hooks bb itself relies on (data attributes, Radix's popper wrapper, bb's own row classes). If a bb update renames one, that element keeps bb's own motion.
 
 Smooth typing draws its own 1 px cursor over the focused text field and hides the native one only while it can place its own exactly. In any case it can't (a selection, an input method, a field type it doesn't measure, a spot covered by something else), the native cursor comes back.
 

@@ -67,19 +67,22 @@ function measuredPoint(field: HTMLTextAreaElement | HTMLInputElement, mirror: HT
     mirror.style.overflowWrap = "normal";
   }
   mirror.textContent = value.slice(0, selectionStart);
-  // One character, so the marker's box is a single line; "." keeps an empty
-  // or trailing line measurable.
+  // One character, so the marker's box is a single line. At the end, a
+  // zero-width space still has a line box but can't push the last word onto
+  // a new line or shift right-aligned text.
   const marker = document.createElement("span");
-  marker.textContent = value[selectionStart] ?? ".";
+  marker.textContent = value[selectionStart] ?? "\u200b";
   mirror.append(marker, value.slice(selectionStart + 1));
   const box = field.getBoundingClientRect();
   const from = mirror.getBoundingClientRect();
   const at = marker.getBoundingClientRect();
   const height = Number.parseFloat(style.lineHeight) || at.height;
   const x = box.left + at.left - from.left - field.scrollLeft;
-  // An input centres its single line vertically; a div mirror would not.
+  // An input centres its single line in its content box; a div mirror would not.
+  const top = box.top + field.clientTop + Number.parseFloat(style.paddingTop);
+  const content = field.clientHeight - Number.parseFloat(style.paddingTop) - Number.parseFloat(style.paddingBottom);
   const y = input
-    ? box.top + (box.height - height) / 2
+    ? top + (content - height) / 2
     : box.top + at.top - from.top - field.scrollTop + (at.height - height) / 2;
   return { x, y, height };
 }
@@ -141,9 +144,11 @@ export function startSmoothCaret(): () => void {
           ? isMeasured(field) ? measuredPoint(field, mirror) : editablePoint(field)
           : null;
       if (!point || !field) return hide();
-      // The native caret would be hidden under whatever covers this point too.
-      // Clamped because a caret at the end of a full line sits on the field's edge.
+      // The native caret would be hidden under whatever covers this point too,
+      // and clipped outside the field (text scrolled sideways). The hit point is
+      // clamped because a caret at the end of a full line sits on the field's edge.
       const box = field.getBoundingClientRect();
+      if (point.x < box.left - 1 || point.x > box.right + 1) return hide();
       const hit = document.elementFromPoint(
         Math.min(Math.max(point.x, box.left + 1), box.right - 1),
         point.y + point.height / 2,
@@ -188,8 +193,8 @@ export function startSmoothCaret(): () => void {
     if (!field) return;
     // Read before the field is marked, while its own caret colour still shows.
     const style = getComputedStyle(field);
-    // A field that hides its own caret keeps it hidden; right-to-left text
-    // isn't measured.
+    // A field that hides its own caret keeps it hidden. Right-to-left text is
+    // left native because the mirror and the hit test assume left-to-right.
     if (style.caretColor === TRANSPARENT || style.direction === "rtl") {
       field = null;
       return;

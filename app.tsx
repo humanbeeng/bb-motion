@@ -20,8 +20,8 @@ function useMotionSettings(): MotionSettings | undefined {
   return Object.fromEntries(MOTION_KEYS.map((key) => [key, values[key] !== false])) as MotionSettings;
 }
 
-// One <style> per bb window. The app overlay, not a content script, because
-// only a React slot can read the plugin's settings and follow their changes.
+// One <style> per bb window for hover, menus and pages; caret.ts owns its
+// own. The app overlay, not a content script, because only a React slot can read the plugin's settings and follow their changes.
 function MotionStyle() {
   const settings = useMotionSettings();
   // Until settings load, add nothing: bb's own motion is the safe default.
