@@ -73,13 +73,14 @@ function measuredPoint(field: HTMLTextAreaElement | HTMLInputElement, mirror: HT
   marker.textContent = value[selectionStart] ?? ".";
   mirror.append(marker, value.slice(selectionStart + 1));
   const box = field.getBoundingClientRect();
-  const height = Number.parseFloat(style.lineHeight) || marker.offsetHeight;
-  // Offsets start inside the mirror's border, so the field's border is added back.
-  const x = box.left + field.clientLeft + marker.offsetLeft - field.scrollLeft;
+  const from = mirror.getBoundingClientRect();
+  const at = marker.getBoundingClientRect();
+  const height = Number.parseFloat(style.lineHeight) || at.height;
+  const x = box.left + at.left - from.left - field.scrollLeft;
   // An input centres its single line vertically; a div mirror would not.
   const y = input
     ? box.top + (box.height - height) / 2
-    : box.top + field.clientTop + marker.offsetTop - field.scrollTop + (marker.offsetHeight - height) / 2;
+    : box.top + at.top - from.top - field.scrollTop + (at.height - height) / 2;
   return { x, y, height };
 }
 
