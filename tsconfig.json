@@ -21,6 +21,7 @@
     }
   },
   "include": [
+    "caret.ts",
     "server.ts",
     "app.tsx",
     "motion.ts",

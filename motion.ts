@@ -19,6 +19,12 @@ export const SETTINGS = {
     description: "A thread or page fades in when you open it.",
     default: true,
   },
+  typing: {
+    type: "boolean",
+    label: "Smooth typing",
+    description: "The text cursor glides to its new place as you type or move it, instead of jumping.",
+    default: true,
+  },
 } as const;
 
 export type MotionKey = keyof typeof SETTINGS;
@@ -85,11 +91,17 @@ const PAGES = `
 [data-page-scroll-viewport] { animation: bb-motion-page-in 150ms ${EASE_OUT}; }
 `;
 
+// caret.ts marks the focused field while its drawn caret stands in for this one.
+const TYPING = `
+[data-bb-motion-caret] { caret-color: transparent !important; }
+`;
+
 export function motionCss(settings: MotionSettings): string {
   const parts = [
     settings.hover && HOVER,
     settings.menus && MENUS,
     settings.pages && PAGES,
+    settings.typing && TYPING,
   ].filter(Boolean);
   if (parts.length === 0) return "";
   return `@media (prefers-reduced-motion: no-preference) {\n${parts.join("")}}\n`;

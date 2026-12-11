@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import {
   definePluginApp,
@@ -11,6 +11,7 @@ import { SettingsList, SettingsListItem, SettingsSection } from "@/components/ui
 import { Switch } from "@/components/ui/switch";
 import { MOTION_KEYS, motionCss, SETTINGS, type MotionKey, type MotionSettings } from "./motion";
 import type { rpcContract } from "./server";
+import { startSmoothCaret } from "./caret";
 
 function useMotionSettings(): MotionSettings | undefined {
   const { values } = useSettings();
@@ -37,6 +38,25 @@ function MotionStyle() {
 }
 
 type Pending = { value: boolean; settled: boolean };
+
+const REDUCED_MOTION = "(prefers-reduced-motion: reduce)";
+
+function usePrefersReducedMotion() {
+  return useSyncExternalStore(
+    (onChange) => {
+      const query = matchMedia(REDUCED_MOTION);
+      query.addEventListener("change", onChange);
+      return () => query.removeEventListener("change", onChange);
+    },
+    () => matchMedia(REDUCED_MOTION).matches,
+  );
+}
+
+function SmoothCaret() {
+  const on = useMotionSettings()?.typing === true && !usePrefersReducedMotion();
+  useEffect(() => (on ? startSmoothCaret() : undefined), [on]);
+  return null;
+}
 
 function MotionSwitches() {
   const { values } = useSettings();
@@ -171,4 +191,5 @@ function AppearanceMotion() {
 export default definePluginApp((app) => {
   app.slots.experimental_appOverlay({ id: "motion-style", component: MotionStyle });
   app.slots.experimental_appOverlay({ id: "appearance-motion", component: AppearanceMotion });
+  app.slots.experimental_appOverlay({ id: "smooth-caret", component: SmoothCaret });
 });
