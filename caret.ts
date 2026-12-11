@@ -66,25 +66,59 @@ function measuredPoint(field: HTMLTextAreaElement | HTMLInputElement, mirror: HT
     mirror.style.whiteSpace = "pre";
     mirror.style.overflowWrap = "normal";
   }
-  mirror.textContent = value.slice(0, selectionStart);
-  // One character, so the marker's box is a single line. At the end, a
-  // zero-width space still has a line box but can't push the last word onto
-  // a new line or shift right-aligned text.
-  const marker = document.createElement("span");
-  marker.textContent = value[selectionStart] ?? "\u200b";
-  mirror.append(marker, value.slice(selectionStart + 1));
+  let rect: DOMRect | undefined;
+  if (selectionStart === value.length && value !== "" && !value.endsWith("\n")) {
+    // At the end, measure the end of the text itself: a space that ends a full
+    // line hangs past the edge, and the native caret stays on that line.
+    const text = document.createTextNode(value);
+    mirror.replaceChildren(text);
+    const range = document.createRange();
+    range.setStart(text, value.length);
+    const rects = range.getClientRects();
+    rect = rects[rects.length - 1];
+  } else {
+    // One character, so the marker's box is a single line; a zero-width space
+    // still has a line box on an empty or new last line.
+    const marker = document.createElement("span");
+    marker.textContent = value[selectionStart] ?? "\u200b";
+    mirror.replaceChildren(value.slice(0, selectionStart), marker, value.slice(selectionStart + 1));
+    rect = marker.getBoundingClientRect();
+  }
+  if (!rect) return null;
   const box = field.getBoundingClientRect();
   const from = mirror.getBoundingClientRect();
-  const at = marker.getBoundingClientRect();
-  const height = Number.parseFloat(style.lineHeight) || at.height;
-  const x = box.left + at.left - from.left - field.scrollLeft;
+  const padLeft = Number.parseFloat(style.paddingLeft);
+  const padTop = Number.parseFloat(style.paddingTop);
+  const contentWidth = field.clientWidth - padLeft - Number.parseFloat(style.paddingRight);
+  let x = rect.left - from.left - field.clientLeft - padLeft;
+  // Wrapped text, and an input whose text fits, keep the caret inside the
+  // content box the way the native caret does; a longer input scrolls instead.
+  if (!input || mirror.scrollWidth <= mirror.clientWidth) x = Math.min(x, contentWidth - 1);
+  const left = box.left + field.clientLeft + padLeft;
+  const top = box.top + field.clientTop + padTop;
   // An input centres its single line in its content box; a div mirror would not.
-  const top = box.top + field.clientTop + Number.parseFloat(style.paddingTop);
-  const content = field.clientHeight - Number.parseFloat(style.paddingTop) - Number.parseFloat(style.paddingBottom);
   const y = input
-    ? top + (content - height) / 2
-    : box.top + at.top - from.top - field.scrollTop + (at.height - height) / 2;
-  return { x, y, height };
+    ? (field.clientHeight - padTop - Number.parseFloat(style.paddingBottom) - rect.height) / 2
+    : rect.top - from.top - field.clientTop - padTop - field.scrollTop;
+  return { x: left + x - field.scrollLeft, y: top + y, height: rect.height };
+}
+
+// The box that clips a measured field's text: the padding box of a textarea,
+// the content box of an input.
+function clipBox(field: HTMLTextAreaElement | HTMLInputElement) {
+  const box = field.getBoundingClientRect();
+  const style = getComputedStyle(field);
+  const inset = field instanceof HTMLInputElement;
+  const padLeft = inset ? Number.parseFloat(style.paddingLeft) : 0;
+  const padTop = inset ? Number.parseFloat(style.paddingTop) : 0;
+  const left = box.left + field.clientLeft + padLeft;
+  const top = box.top + field.clientTop + padTop;
+  return {
+    left,
+    top,
+    right: left + field.clientWidth - padLeft - (inset ? Number.parseFloat(style.paddingRight) : 0),
+    bottom: top + field.clientHeight - padTop - (inset ? Number.parseFloat(style.paddingBottom) : 0),
+  };
 }
 
 export function startSmoothCaret(): () => void {
@@ -144,9 +178,18 @@ export function startSmoothCaret(): () => void {
           ? isMeasured(field) ? measuredPoint(field, mirror) : editablePoint(field)
           : null;
       if (!point || !field) return hide();
-      // The native caret would be hidden under whatever covers this point too,
-      // and clipped outside the field (text scrolled sideways). The hit point is
-      // clamped because a caret at the end of a full line sits on the field's edge.
+      // Where the native caret would be clipped, even in part (text scrolled
+      // away), it shows its own stub instead. Half a pixel absorbs rounding.
+      if (isMeasured(field)) {
+        const clip = clipBox(field);
+        const inside =
+          point.x >= clip.left - 0.5 && point.x + 1 <= clip.right + 0.5 &&
+          point.y >= clip.top - 0.5 && point.y + point.height <= clip.bottom + 0.5;
+        if (!inside) return hide();
+      }
+      // The native caret would be hidden under whatever covers this point too.
+      // The hit point is clamped because a caret at the end of a full line sits
+      // on the field's edge.
       const box = field.getBoundingClientRect();
       if (point.x < box.left - 1 || point.x > box.right + 1) return hide();
       const hit = document.elementFromPoint(
