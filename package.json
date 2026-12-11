@@ -1,0 +1,38 @@
+{
+  "name": "bb-plugin-motion",
+  "version": "0.1.0",
+  "type": "module",
+  "keywords": [
+    "bb-plugin"
+  ],
+  "engines": {
+    "bb": ">=0.51",
+    "bbPluginSdk": ">=0.6.216"
+  },
+  "bb": {
+    "name": "Motion",
+    "description": "Softer hover, menu and page transitions for bb. Short, and off when your system asks for reduced motion.",
+    "branding": {
+      "icon": "Clean"
+    },
+    "server": "./server.ts",
+    "app": "./app.tsx"
+  },
+  "bbMarketplace": {},
+  "devDependencies": {
+    "@get-bb/plugin-sdk": "0.6.216",
+    "@types/better-sqlite3": "^7.6.13",
+    "@types/node": "^22.0.0",
+    "@types/react": "^19.0.0",
+    "hono": "^4.13.24",
+    "typescript": "^5.7.0"
+  },
+  "license": "MIT",
+  "scripts": {
+    "test": "node --experimental-strip-types --test --test-concurrency=4 motion.test.ts"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/humanbeeng/bb-motion.git"
+  }
+}
