@@ -4,26 +4,37 @@ export type MotionSettings = {
   pages: boolean;
 };
 
-// Every selector is a hook bb itself relies on (a data attribute, an aria
-// state, Radix's popper wrapper, or a bb-prefixed class from bb's theme), so a
-// bb update that renames one leaves that element with bb's own motion, never
-// a broken layout. Only colour, opacity and transform ever animate.
+// Fast at the start so nothing reads as slower, soft at the end.
+const EASE_OUT = "cubic-bezier(0.16, 1, 0.3, 1)";
+
+// Each selector is something bb's own code or tests depend on (data and aria
+// attributes, Radix's popper wrapper, bb's theme classes, the Tailwind class
+// behind bb's control hover), so a bb update that renames one leaves that
+// element with bb's own motion, never a broken layout. Only colour, opacity
+// and transform ever animate.
 const HOVER = `
-/* bb fades a control's hover colour out but snaps it in. */
-.hover\\:duration-0:hover { transition-duration: 100ms; }
+/* bb fades a control's hover colour out but snaps it in. A click that opens,
+   checks or presses the control still shows at once. */
+.hover\\:duration-0:hover:not([data-state="open"], [data-state="checked"], [aria-pressed="true"]) {
+  transition-duration: 100ms;
+}
 
 /* bb gives list rows no transition at all. A row that becomes selected drops
-   out of this rule, so a click shows its highlight at once. */
+   out of this rule, so a click shows its highlight at once. The second line
+   is the Settings sidebar and bb's other section sidebars. */
 .bb-sidebar-hover-actions-row:not(.bb-sidebar-selected-row),
-[data-testid="settings-sidebar-body"] a[href]:not([aria-current="page"]) {
+section[data-testid$="-sidebar-body"] a[href]:not([aria-current="page"]) {
   transition-property: color, background-color, border-color;
   transition-duration: 120ms;
   transition-timing-function: ease-out;
 }
 
-/* A row's action buttons; bb only shows them on hover. They take clicks as
-   soon as they start to appear. */
-.bb-sidebar-hover-actions { transition-duration: 120ms; }
+/* A row's action buttons fade in; they take clicks from the first frame.
+   Hiding stays instant because bb swaps the row's status glyph back in at
+   once, under the same spot. */
+.bb-sidebar-hover-actions-row:is(:hover, :has(:focus-visible)) .bb-sidebar-hover-actions {
+  transition-duration: 120ms;
+}
 `;
 
 const MENUS = `
@@ -36,7 +47,7 @@ const MENUS = `
    with half the travel and less zoom. Closing keeps bb's timing. */
 [data-radix-popper-content-wrapper] > [data-state$="open"] {
   animation-duration: 180ms;
-  animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+  animation-timing-function: ${EASE_OUT};
   --tw-enter-scale: 0.98;
 }
 [data-radix-popper-content-wrapper] > [data-state$="open"][data-side="bottom"] { --tw-enter-translate-y: -4px; }
@@ -45,11 +56,12 @@ const MENUS = `
 [data-radix-popper-content-wrapper] > [data-state$="open"][data-side="right"] { --tw-enter-translate-x: -4px; }
 `;
 
-// bb mounts a new scroll viewport for each page and thread it opens, and keeps
-// it while the thread streams, so this plays once per open.
+// bb mounts a new scroll viewport for each thread and page it opens, and keeps
+// it while the thread streams, so this plays once per open. Starting part-way
+// visible keeps a cold load from dipping to blank after bb's loading skeleton.
 const PAGES = `
-@keyframes bb-motion-page-in { from { opacity: 0; } }
-[data-page-scroll-viewport] { animation: bb-motion-page-in 150ms ease-out; }
+@keyframes bb-motion-page-in { from { opacity: 0.4; } }
+[data-page-scroll-viewport] { animation: bb-motion-page-in 150ms ${EASE_OUT}; }
 `;
 
 export function motionCss(settings: MotionSettings): string {
